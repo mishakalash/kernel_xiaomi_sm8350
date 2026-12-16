@@ -1,0 +1,27 @@
+name: Build vili KernelSU-Next + SuSFS
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Build Kernel with KSU-Next & SuSFS
+        uses: dabao1955/kernel_build_action@main
+        with:
+          kernel-url: ${{ github.server_url }}/${{ github.repository }}
+          kernel-branch: lineage-24.0
+          config: vendor/lahaina-qgki_defconfig vendor/xiaomi/sm8350-common.config vendor/xiaomi/vili.config
+          arch: arm64
+          ksu: true
+          ksu-url: KernelSU-Next/KernelSU-Next
+          ksu-branch: next-susfs
+          anykernel3: true
+          release: false
+
+      - name: Upload Kernel ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: vili-KSUNext-SuSFS
+          path: build/*.zip
