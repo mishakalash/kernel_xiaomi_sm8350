@@ -1,35 +1,40 @@
 name: Build vili KernelSU-Next
-
-on:
-  workflow_dispatch:
+on: workflow_dispatch
 
 jobs:
   build:
     runs-on: ubuntu-22.04
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Clone kernel source
-        run: git clone --depth=1 --branch lineage-24.0 https://github.com/${{ github.repository }} source
+      - name: Source
+        run: git clone --depth=1 -b lineage-24.0 https://github.com/${{ github.repository }} source
 
-      - name: Build Kernel with KSU-Next
-        uses: dabao1955/kernel_build_action@main
-        with:
-          kernel-url: ./source/
-          config: vendor/lahaina-qgki_defconfig
-          merge-configs: '["arch/arm64/configs/vendor/vili_QGKI.config","arch/arm64/configs/vendor/localver.config"]'
-          arch: arm64
-          android-version: 12
-          aosp-gcc: true
-          aosp-clang: true
-          disable-lto: true
-          ksu: true
-          ksu-other: true
-          ksu-url: https://github.com/KernelSU-Next/KernelSU-Next
-          ksu-version: legacy
-          anykernel3: true
-          release: false
+      - name: Deps
+        run: sudo apt-get update && sudo apt-get install -y bc bison flex libssl-dev libelf-dev cpio gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
 
-      - name: Upload Kernel ZIP
-        uses: actions/upload-artifact@v4
+      - name: Clang 22
+        run: |
+          TAG=$(gh api 'repos/Neebe3289/aosp-clang/releases?per_page=100' --jq '.[]|select(.name|test("596125-15682573"))|.tag_name')
+          test -n "$TAG"
+          gh release download "$TAG" -R Neebe3289/aosp-clang -D dl
+          mkdir clang
+          for f in dl/*; do tar -xf "$f" -C clang; done
+          echo "$(dirname "$(find "$PWD/clang" -name clang -path '*/bin/*' | head -1)")" >> $GITHUB_PATH
+
+      - name: KSU-Next
+        working-directory: source
+        run: curl -LSs https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/legacy/kernel/setup.sh | bash -s legacy
+
+      - name: Build
+        working-directory: source
+        run: |
+          M="make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- CLANG_TRIPLE=aarch64-linux-gnu- LOCALVERSION="
+          $M vili_ksu_defconfig
+          grep -E '^CONFIG_(KSU|LTO_CLANG)=y' out/.config
+          $M -j$(nproc) Image
+
+      - uses: actions/upload-artifact@v4
         with:
-          name: vili-KSUNext
-          path: build/*.zip
+          name: vili-ksu
+          path: source/out/arch/arm64/boot/Image
