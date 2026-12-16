@@ -15,6 +15,7 @@ jobs:
           config: vendor/lahaina-qgki_defconfig
           merge-configs: '["arch/arm64/configs/vendor/vili_QGKI.config"]'
           arch: arm64
+          aosp-gcc: true
           aosp-clang: true
           disable-lto: true
           ksu: true
