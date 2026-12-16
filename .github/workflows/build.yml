@@ -10,16 +10,15 @@ jobs:
       - name: Checkout kernel
         uses: actions/checkout@v4
         with:
-          depth: 1
+          fetch-depth: 1
           submodules: recursive
 
       - name: Find exact vili configs
         id: find_cfg
         run: |
           cd arch/arm64/configs
-          ls -laR vendor/
           BASE=$(find . -name "*lahaina-qgki_defconfig" | sed 's|^\./||' | head -n 1)
-          FRAGS=$(find . \( -name "*sm8350*.config" -o -name "*vili*.config" \) | sed 's|^\./||' | tr '\n' ' ')
+          FRAGS=$(find . \( -name "*sm8350*.config" -o -name "*vili*.config" \) | sed 's|^\./||' | jq -R . | jq -s -c .)
           echo "BASE=$BASE"
           echo "FRAGS=$FRAGS"
           echo "base=$BASE" >> $GITHUB_OUTPUT
@@ -34,7 +33,8 @@ jobs:
           merge-configs: ${{ steps.find_cfg.outputs.frags }}
           arch: arm64
           ksu: true
-          ksu-url: KernelSU-Next/KernelSU-Next
+          ksu-other: true
+          ksu-url: https://github.com/KernelSU-Next/KernelSU-Next
           ksu-version: next-susfs
           anykernel3: true
           release: false
