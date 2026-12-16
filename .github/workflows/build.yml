@@ -27,6 +27,7 @@ jobs:
         run: |
           curl -LSs https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/legacy/kernel/setup.sh | bash -s legacy
           sed -i '/^\/\/ copy_to_kernel_nofault()/,/^#endif$/d' drivers/kernelsu/hook/patch_memory.c
+          sed -i '/#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0) ||/,+1c\#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0)' drivers/kernelsu/feature/kernel_umount.c
 
       - name: Build
         working-directory: source
