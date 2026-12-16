@@ -12,15 +12,14 @@ jobs:
         with:
           kernel-url: ${{ github.server_url }}/${{ github.repository }}
           kernel-branch: lineage-24.0
-          config: vili_defconfig
+          config: vendor/lahaina-qgki_defconfig
+          merge-configs: vendor/xiaomi/sm8350-common.config vendor/xiaomi/vili.config
           arch: arm64
-          ksu: next
-          susfs: true
+          ksu: true
+          ksu-url: KernelSU-Next/KernelSU-Next
+          ksu-version: next-susfs
           anykernel3: true
           release: false
-          extra-cmd: |
-            cd kernel/arch/arm64/configs
-            cat vendor/lahaina-qgki_defconfig vendor/xiaomi/sm8350-common.config vendor/xiaomi/vili.config > vili_defconfig
 
       - name: Upload Kernel ZIP
         uses: actions/upload-artifact@v4
