@@ -7,11 +7,16 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          ref: lineage-24.0
+          fetch-depth: 1
+
       - name: Build Kernel with KSU-Next
         uses: dabao1955/kernel_build_action@main
         with:
-          kernel-url: ${{ github.server_url }}/${{ github.repository }}
-          kernel-branch: lineage-24.0
+          kernel-url: .
           config: vendor/lahaina-qgki_defconfig
           merge-configs: '["arch/arm64/configs/vendor/vili_QGKI.config"]'
           arch: arm64
