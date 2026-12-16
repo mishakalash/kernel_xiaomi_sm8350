@@ -7,13 +7,27 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
+      - name: Checkout kernel
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          submodules: recursive
+
+      - name: Find exact vili configs
+        id: find_cfg
+        run: |
+          cd arch/arm64/configs
+          FRAGS=$(find vendor -type f \( -name "*sm8350*.config" -o -name "*vili*.config" \) | sort | jq -R -s -c 'split("\n")[:-1]')
+          echo "FRAGS=$FRAGS"
+          echo "frags=$FRAGS" >> $GITHUB_OUTPUT
+
       - name: Build Kernel with KSU-Next
         uses: dabao1955/kernel_build_action@main
         with:
           kernel-url: ${{ github.server_url }}/${{ github.repository }}
           kernel-branch: lineage-24.0
           config: vendor/lahaina-qgki_defconfig
-          merge-configs: '["vendor/vili_QGKI.config"]'
+          merge-configs: ${{ steps.find_cfg.outputs.frags }}
           arch: arm64
           ksu: true
           ksu-other: true
