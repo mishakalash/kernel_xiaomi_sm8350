@@ -7,7 +7,7 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
-      - name: Build Kernel with KSU-Next & SuSFS
+      - name: Build Kernel with KSU-Next
         uses: dabao1955/kernel_build_action@main
         with:
           kernel-url: ${{ github.server_url }}/${{ github.repository }}
@@ -18,12 +18,12 @@ jobs:
           ksu: true
           ksu-other: true
           ksu-url: https://github.com/KernelSU-Next/KernelSU-Next
-          ksu-version: next-susfs
+          ksu-version: next
           anykernel3: true
           release: false
 
       - name: Upload Kernel ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: vili-KSUNext-SuSFS
+          name: vili-KSUNext
           path: build/*.zip
