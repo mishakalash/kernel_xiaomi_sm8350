@@ -18,7 +18,7 @@ jobs:
         with:
           kernel-url: .
           config: vendor/lahaina-qgki_defconfig
-          merge-configs: '["arch/arm64/configs/vendor/vili_QGKI.config"]'
+          merge-configs: '["arch/arm64/configs/vendor/lahaina_QGKI.config","arch/arm64/configs/vendor/xiaomi_QGKI.config","arch/arm64/configs/vendor/vili_QGKI.config"]'
           arch: arm64
           android-version: 12
           aosp-gcc: true
