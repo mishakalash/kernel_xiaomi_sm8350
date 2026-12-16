@@ -24,7 +24,9 @@ jobs:
 
       - name: KSU-Next
         working-directory: source
-        run: curl -LSs https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/legacy/kernel/setup.sh | bash -s legacy
+        run: |
+          curl -LSs https://raw.githubusercontent.com/KernelSU-Next/KernelSU-Next/legacy/kernel/setup.sh | bash -s legacy
+          sed -i '/#include <linux\/version.h>/a #include <linux/uaccess.h>' drivers/kernelsu/hook/patch_memory.c
 
       - name: Build
         working-directory: source
