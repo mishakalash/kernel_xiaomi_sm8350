@@ -1,4 +1,4 @@
-name: Build vili KernelSU-Next + SuSFS
+name: Build vili KernelSU-Next
 
 on:
   workflow_dispatch:
@@ -18,7 +18,7 @@ jobs:
           ksu: true
           ksu-other: true
           ksu-url: https://github.com/KernelSU-Next/KernelSU-Next
-          ksu-version: next
+          ksu-version: legacy
           anykernel3: true
           release: false
 
