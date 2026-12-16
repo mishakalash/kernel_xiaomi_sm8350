@@ -35,7 +35,10 @@ jobs:
         run: |
           M="make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- CLANG_TRIPLE=aarch64-linux-gnu- LOCALVERSION="
           $M vili_ksu_defconfig
-          grep -E '^CONFIG_(KSU|LTO_CLANG)=y' out/.config
+          ./scripts/config --file out/.config -d KSU
+          $M olddefconfig
+          grep -E '^CONFIG_LTO_CLANG=y' out/.config
+          ! grep -q '^CONFIG_KSU=y' out/.config
           $M -j$(nproc) Image
 
       - uses: actions/upload-artifact@v4
