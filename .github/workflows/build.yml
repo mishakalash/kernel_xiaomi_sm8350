@@ -7,16 +7,13 @@ jobs:
   build:
     runs-on: ubuntu-22.04
     steps:
-      - name: Checkout kernel source
-        uses: actions/checkout@v5
-        with:
-          ref: lineage-24.0
-          fetch-depth: 1
+      - name: Clone kernel source
+        run: git clone --depth=1 --branch lineage-24.0 https://github.com/${{ github.repository }} source
 
       - name: Build Kernel with KSU-Next
         uses: dabao1955/kernel_build_action@main
         with:
-          kernel-url: .
+          kernel-url: ./source/
           config: vendor/lahaina-qgki_defconfig
           merge-configs: '["arch/arm64/configs/vendor/lahaina_QGKI.config","arch/arm64/configs/vendor/xiaomi_QGKI.config","arch/arm64/configs/vendor/vili_QGKI.config"]'
           arch: arm64

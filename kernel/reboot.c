@@ -302,6 +302,15 @@ EXPORT_SYMBOL_GPL(kernel_power_off);
 
 DEFINE_MUTEX(system_transition_mutex);
 
+struct inode;
+
+#ifdef CONFIG_KSU_MANUAL_HOOK
+int __weak ksu_handle_devpts(struct inode *inode)
+{
+	return 0;
+}
+#endif
+
 /*
  * Reboot system call: for obvious reasons only root may call it,
  * and even root needs to set up some magic numbers in the registers
