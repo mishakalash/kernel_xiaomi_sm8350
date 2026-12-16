@@ -35,13 +35,50 @@ jobs:
         run: |
           M="make O=out ARCH=arm64 LLVM=1 LLVM_IAS=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- CLANG_TRIPLE=aarch64-linux-gnu- LOCALVERSION="
           $M vili_ksu_defconfig
-          ./scripts/config --file out/.config -d KSU
-          $M olddefconfig
-          grep -E '^CONFIG_LTO_CLANG=y' out/.config
-          ! grep -q '^CONFIG_KSU=y' out/.config
+          grep -E '^CONFIG_(KSU|KSU_SYSCALL_TABLE_HOOK|LTO_CLANG|THINLTO|CFI_CLANG|MODVERSIONS|KPROBES)=y' out/.config
+          test "$(grep -c '^CONFIG_KSU=y$' out/.config)" -eq 1
+          test "$(grep -c '^CONFIG_KSU_SYSCALL_TABLE_HOOK=y$' out/.config)" -eq 1
+          test "$(grep -c '^CONFIG_LTO_CLANG=y$' out/.config)" -eq 1
+          test "$(grep -c '^CONFIG_THINLTO=y$' out/.config)" -eq 1
+          test "$(grep -c '^CONFIG_CFI_CLANG=y$' out/.config)" -eq 1
+          test "$(grep -c '^CONFIG_MODVERSIONS=y$' out/.config)" -eq 1
+          test "$(grep -c '^CONFIG_KPROBES=y$' out/.config)" -eq 1
           $M -j$(nproc) Image
+          grep -a -q 'Linux version 5.4.302-Lineage (' out/arch/arm64/boot/Image
+          grep -a -q 'clang version 22.0.2' out/arch/arm64/boot/Image
+
+      - name: Magiskboot
+        run: |
+          mkdir -p magiskboot-tools
+          APK_URL=$(gh api repos/topjohnwu/Magisk/releases/latest --jq '.assets[] | select(.name | test("^Magisk-v.*\\.apk$")) | .browser_download_url' | head -1)
+          test -n "$APK_URL"
+          curl -fL "$APK_URL" -o Magisk.apk
+          unzip -p Magisk.apk lib/x86_64/libmagiskboot.so > magiskboot-tools/magiskboot
+          chmod 0755 magiskboot-tools/magiskboot
+
+      - name: Pack stock boot.img
+        run: |
+          mkdir -p packaging
+          gh release download boot -R "${{ github.repository }}" -p boot.img --dir packaging --clobber
+          cd packaging
+          cp ../magiskboot-tools/magiskboot magiskboot
+          ./magiskboot unpack -h boot.img | tee stock-info.txt
+          grep -q 'HEADER_VER      \[4\]' stock-info.txt
+          grep -q 'OS_VERSION      \[17.0.0\]' stock-info.txt
+          grep -q 'OS_PATCH_LEVEL  \[2026-12\]' stock-info.txt
+          cp ../source/out/arch/arm64/boot/Image kernel
+          ./magiskboot repack boot.img new-boot.img
+          ./magiskboot unpack -h new-boot.img | tee verify.txt
+          grep -q 'HEADER_VER      \[4\]' verify.txt
+          grep -q 'OS_VERSION      \[17.0.0\]' verify.txt
+          grep -q 'OS_PATCH_LEVEL  \[2026-12\]' verify.txt
 
       - uses: actions/upload-artifact@v4
         with:
           name: vili-ksu
           path: source/out/arch/arm64/boot/Image
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vili-ksu-boot
+          path: packaging/new-boot.img
