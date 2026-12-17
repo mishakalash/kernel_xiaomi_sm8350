@@ -110,7 +110,9 @@ jobs:
           output = Path('packaging/vili-ksu-bpf-override-fastboot-test.img')
           output.parent.mkdir(parents=True, exist_ok=True)
           output.write_bytes(data[:vbmeta_offset])
-          print(f'Wrote {output} ({output.stat().st_size} bytes) without stale AVB metadata')
+          flash_output = Path('packaging/vili-ksu-bpf-override-flash-test.img')
+          flash_output.write_bytes(data[:vbmeta_offset] + bytes(len(data) - vbmeta_offset))
+          print(f'Wrote fastboot image ({output.stat().st_size} bytes) and full-partition image ({flash_output.stat().st_size} bytes)')
           PY
           mkdir -p packaging/bpf-unpack
           cp magiskboot-tools/magiskboot packaging/bpf-unpack/magiskboot
@@ -129,6 +131,27 @@ jobs:
               raise SystemExit('AVB footer still present in BPF fastboot-only image')
           print('Header v4, init override, and embedded kernel verified; stale AVB footer absent')
           PY
+          cd ..
+          mkdir -p bpf-flash-unpack
+          cp ../magiskboot-tools/magiskboot bpf-flash-unpack/magiskboot
+          cd bpf-flash-unpack
+          ./magiskboot unpack -h ../vili-ksu-bpf-override-flash-test.img > header.txt 2>&1 || test -f kernel
+          grep -Fq 'HEADER_VER      [4]' header.txt
+          grep -Fq 'androidboot.init_rc=/init.bpf-override.rc' header.txt
+          cmp kernel ../../input/kernel/Image
+          ./magiskboot cpio ramdisk.cpio 'exists init.bpf-override.rc'
+          python3 - <<'PY'
+          from pathlib import Path
+          image = Path('../vili-ksu-bpf-override-flash-test.img').read_bytes()
+          source = Path('../../input/bpf/bpf-override-boot.img').read_bytes()
+          if len(image) != len(source):
+              raise SystemExit(f'Partition image has wrong size: {len(image)} != {len(source)}')
+          if image[-64:-60] == b'AVBf':
+              raise SystemExit('AVB footer still present in full-partition image')
+          if any(image[-4096:]):
+              raise SystemExit('Expected zero-filled partition tail')
+          print(f'Full-partition image verified: {len(image)} bytes, boot header v4, no stale AVB footer, zero-filled tail')
+          PY
       - name: Upload temporary fastboot test image
         uses: actions/upload-artifact@v4
         with:
@@ -140,4 +163,10 @@ jobs:
         with:
           name: vili-ksu-bpf-override-fastboot-test
           path: packaging/vili-ksu-bpf-override-fastboot-test.img
+          if-no-files-found: error
+      - name: Upload full-size BPF override flash diagnostic image
+        uses: actions/upload-artifact@v4
+        with:
+          name: vili-ksu-bpf-override-flash-test
+          path: packaging/vili-ksu-bpf-override-flash-test.img
           if-no-files-found: error
