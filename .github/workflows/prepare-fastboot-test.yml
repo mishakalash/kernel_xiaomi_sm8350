@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       source_run_id:
-        description: Successful workflow run containing vili-ksu and vili-ksu-boot artifacts
+        description: Successful workflow run containing vili-ksu and boot test artifacts
         required: true
         default: '49965175395'
         type: string
@@ -29,6 +29,14 @@ jobs:
           run-id: ${{ inputs.source_run_id }}
           github-token: ${{ github.token }}
           path: input/boot
+      - name: Download BPF override build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: vili-ksu-bpf-override-test
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+          path: input/bpf
       - name: Download built kernel
         uses: actions/download-artifact@v4
         with:
@@ -81,9 +89,55 @@ jobs:
               raise SystemExit('AVB footer still present in fastboot-only image')
           print('Header v4 verified; embedded kernel matches the Actions Image artifact; AVB footer absent')
           PY
+      - name: Remove stale AVB footer from BPF override image
+        run: |
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+
+          source = Path('input/bpf/bpf-override-boot.img')
+          data = source.read_bytes()
+          footer = data[-64:]
+          if footer[:4] != b'AVBf':
+              raise SystemExit('Expected BPF image AVB footer was not found')
+          original_size, vbmeta_offset, vbmeta_size = struct.unpack('>QQQ', footer[12:36])
+          if original_size != vbmeta_offset:
+              raise SystemExit(f'Unexpected BPF image AVB offsets: image={original_size}, vbmeta={vbmeta_offset}')
+          if data[vbmeta_offset:vbmeta_offset + 4] != b'AVB0':
+              raise SystemExit('Expected BPF image embedded vbmeta was not found')
+          if vbmeta_offset + vbmeta_size > len(data) - 64:
+              raise SystemExit('BPF image embedded vbmeta exceeds image bounds')
+          output = Path('packaging/vili-ksu-bpf-override-fastboot-test.img')
+          output.parent.mkdir(parents=True, exist_ok=True)
+          output.write_bytes(data[:vbmeta_offset])
+          print(f'Wrote {output} ({output.stat().st_size} bytes) without stale AVB metadata')
+          PY
+          mkdir -p packaging/bpf-unpack
+          cp magiskboot-tools/magiskboot packaging/bpf-unpack/magiskboot
+          cd packaging/bpf-unpack
+          ./magiskboot unpack -h ../vili-ksu-bpf-override-fastboot-test.img > header.txt 2>&1 || test -f kernel
+          grep -Fq 'HEADER_VER      [4]' header.txt
+          grep -Fq 'androidboot.init_rc=/init.bpf-override.rc' header.txt
+          cmp kernel ../../input/kernel/Image
+          ./magiskboot cpio ramdisk.cpio 'exists init.bpf-override.rc'
+          ./magiskboot cpio ramdisk.cpio 'extract init.bpf-override.rc init.bpf-override.rc'
+          grep -Fq 'setprop ro.bpf.kver_override 5.10.239' init.bpf-override.rc
+          python3 - <<'PY'
+          from pathlib import Path
+          image = Path('../vili-ksu-bpf-override-fastboot-test.img').read_bytes()
+          if image[-64:-60] == b'AVBf':
+              raise SystemExit('AVB footer still present in BPF fastboot-only image')
+          print('Header v4, init override, and embedded kernel verified; stale AVB footer absent')
+          PY
       - name: Upload temporary fastboot test image
         uses: actions/upload-artifact@v4
         with:
           name: vili-ksu-fastboot-test
           path: packaging/vili-ksu-fastboot-test.img
+          if-no-files-found: error
+      - name: Upload temporary BPF override fastboot test image
+        uses: actions/upload-artifact@v4
+        with:
+          name: vili-ksu-bpf-override-fastboot-test
+          path: packaging/vili-ksu-bpf-override-fastboot-test.img
           if-no-files-found: error
