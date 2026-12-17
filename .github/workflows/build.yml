@@ -67,6 +67,35 @@ jobs:
           ./magiskboot repack boot.img new-boot.img
           ./magiskboot unpack -h new-boot.img || test -f kernel
 
+      - name: Pack BPF override diagnostic boot
+        run: |
+          mkdir -p packaging/bpf-override
+          cd packaging/bpf-override
+          cp ../magiskboot ./magiskboot
+          ./magiskboot unpack -h ../boot.img || test -f kernel
+          cp ../../source/out/arch/arm64/boot/Image kernel
+          cat > init.bpf-override.rc <<'EOF'
+          import /system/etc/init/hw/init.rc
+          import /system/etc/init
+          import /system_ext/etc/init
+          import /vendor/etc/init
+          import /odm/etc/init
+          import /product/etc/init
+
+          on early-init
+              setprop ro.bpf.kver_override 5.10.239
+          EOF
+          ./magiskboot cpio ramdisk.cpio 'add 0644 init.bpf-override.rc init.bpf-override.rc'
+          grep -qx 'cmdline=' header
+          sed -i 's|^cmdline=.*|cmdline=androidboot.init_rc=/init.bpf-override.rc|' header
+          ./magiskboot repack ../boot.img bpf-override-boot.img
+          ./magiskboot unpack -h bpf-override-boot.img > verify.txt 2>&1 || test -f kernel
+          grep -q 'HEADER_VER      \[4\]' verify.txt
+          grep -q 'OS_VERSION      \[17.0.0\]' verify.txt
+          grep -q 'OS_PATCH_LEVEL  \[2026-12\]' verify.txt
+          grep -q 'androidboot.init_rc=/init.bpf-override.rc' header
+          ./magiskboot cpio ramdisk.cpio 'exists init.bpf-override.rc'
+
       - uses: actions/upload-artifact@v4
         with:
           name: vili-ksu
@@ -76,3 +105,8 @@ jobs:
         with:
           name: vili-ksu-boot
           path: packaging/new-boot.img
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vili-ksu-bpf-override-test
+          path: packaging/bpf-override/bpf-override-boot.img
