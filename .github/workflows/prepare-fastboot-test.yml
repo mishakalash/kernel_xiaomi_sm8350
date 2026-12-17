@@ -1,0 +1,89 @@
+name: Prepare vili KSU fastboot test image
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: Successful workflow run containing vili-ksu and vili-ksu-boot artifacts
+        required: true
+        default: '49965175395'
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+    steps:
+      - name: Confirm source build succeeded
+        run: |
+          conclusion=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${SOURCE_RUN_ID}" --jq '.conclusion')
+          test "$conclusion" = success
+      - name: Download source build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: vili-ksu-boot
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+          path: input/boot
+      - name: Download built kernel
+        uses: actions/download-artifact@v4
+        with:
+          name: vili-ksu
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.source_run_id }}
+          github-token: ${{ github.token }}
+          path: input/kernel
+      - name: Install Magiskboot
+        run: |
+          APK_URL=$(gh api repos/topjohnwu/Magisk/releases/latest --jq '.assets[] | select(.name | test("^Magisk-v.*\\.apk$")) | .browser_download_url' | head -1)
+          test -n "$APK_URL"
+          curl -fL "$APK_URL" -o Magisk.apk
+          mkdir -p magiskboot-tools
+          unzip -p Magisk.apk lib/x86_64/libmagiskboot.so > magiskboot-tools/magiskboot
+          chmod 0755 magiskboot-tools/magiskboot
+      - name: Remove stale AVB footer for temporary fastboot boot
+        run: |
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+
+          source = Path('input/boot/new-boot.img')
+          data = source.read_bytes()
+          footer = data[-64:]
+          if footer[:4] != b'AVBf':
+              raise SystemExit('Expected AVB footer was not found')
+          original_size, vbmeta_offset, vbmeta_size = struct.unpack('>QQQ', footer[12:36])
+          if original_size != vbmeta_offset:
+              raise SystemExit(f'Unexpected AVB offsets: image={original_size}, vbmeta={vbmeta_offset}')
+          if data[vbmeta_offset:vbmeta_offset + 4] != b'AVB0':
+              raise SystemExit('Expected embedded vbmeta was not found')
+          if vbmeta_offset + vbmeta_size > len(data) - 64:
+              raise SystemExit('Embedded vbmeta exceeds the image bounds')
+          output = Path('packaging/vili-ksu-fastboot-test.img')
+          output.parent.mkdir(parents=True, exist_ok=True)
+          output.write_bytes(data[:vbmeta_offset])
+          print(f'Wrote {output} ({output.stat().st_size} bytes); removed stale vbmeta/footer and partition padding')
+          PY
+          mkdir -p packaging/unpack
+          cp magiskboot-tools/magiskboot packaging/unpack/magiskboot
+          cd packaging/unpack
+          ./magiskboot unpack -h ../vili-ksu-fastboot-test.img > header.txt 2>&1 || test -f kernel
+          grep -Fq 'HEADER_VER      [4]' header.txt
+          cmp kernel ../../input/kernel/Image
+          python3 - <<'PY'
+          from pathlib import Path
+          image = Path('../vili-ksu-fastboot-test.img').read_bytes()
+          if image[-64:-60] == b'AVBf':
+              raise SystemExit('AVB footer still present in fastboot-only image')
+          print('Header v4 verified; embedded kernel matches the Actions Image artifact; AVB footer absent')
+          PY
+      - name: Upload temporary fastboot test image
+        uses: actions/upload-artifact@v4
+        with:
+          name: vili-ksu-fastboot-test
+          path: packaging/vili-ksu-fastboot-test.img
+          if-no-files-found: error
