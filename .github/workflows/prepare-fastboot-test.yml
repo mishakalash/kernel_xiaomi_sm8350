@@ -75,6 +75,9 @@ jobs:
           output.parent.mkdir(parents=True, exist_ok=True)
           output.write_bytes(data[:vbmeta_offset])
           print(f'Wrote {output} ({output.stat().st_size} bytes); removed stale vbmeta/footer and partition padding')
+          flash_output = Path('packaging/vili-ksu-flash-test.img')
+          flash_output.write_bytes(data[:vbmeta_offset] + bytes(len(data) - vbmeta_offset))
+          print(f'Wrote {flash_output} ({flash_output.stat().st_size} bytes); retained full image length with zero-filled tail')
           PY
           mkdir -p packaging/unpack
           cp magiskboot-tools/magiskboot packaging/unpack/magiskboot
@@ -88,6 +91,25 @@ jobs:
           if image[-64:-60] == b'AVBf':
               raise SystemExit('AVB footer still present in fastboot-only image')
           print('Header v4 verified; embedded kernel matches the Actions Image artifact; AVB footer absent')
+          PY
+          cd ../..
+          mkdir -p packaging/flash-unpack
+          cp magiskboot-tools/magiskboot packaging/flash-unpack/magiskboot
+          cd packaging/flash-unpack
+          ./magiskboot unpack -h ../vili-ksu-flash-test.img > header.txt 2>&1 || test -f kernel
+          grep -Fq 'HEADER_VER      [4]' header.txt
+          cmp kernel ../../input/kernel/Image
+          python3 - <<'PY'
+          from pathlib import Path
+          image = Path('../vili-ksu-flash-test.img').read_bytes()
+          source = Path('../../input/boot/new-boot.img').read_bytes()
+          if len(image) != len(source):
+              raise SystemExit(f'Full-size KSU image size mismatch: {len(image)} != {len(source)}')
+          if image[-64:-60] == b'AVBf':
+              raise SystemExit('AVB footer still present in full-size KSU image')
+          if any(image[-4096:]):
+              raise SystemExit('Expected zero-filled KSU partition tail')
+          print(f'Full-size KSU image verified: {len(image)} bytes; header v4, matching kernel, no AVB footer')
           PY
       - name: Remove stale AVB footer from BPF override image
         run: |
@@ -157,6 +179,12 @@ jobs:
         with:
           name: vili-ksu-fastboot-test
           path: packaging/vili-ksu-fastboot-test.img
+          if-no-files-found: error
+      - name: Upload full-size KSU flash diagnostic image
+        uses: actions/upload-artifact@v4
+        with:
+          name: vili-ksu-flash-test
+          path: packaging/vili-ksu-flash-test.img
           if-no-files-found: error
       - name: Upload temporary BPF override fastboot test image
         uses: actions/upload-artifact@v4
